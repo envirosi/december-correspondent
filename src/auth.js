@@ -1,12 +1,12 @@
 const crypto = require('crypto');
 const { q } = require('./db');
+const T = require('./time');
 
 const SECRET = process.env.SESSION_SECRET
   || (process.env.NODE_ENV === 'production' ? null : 'dev-only-secret-do-not-use-in-production');
 if (!SECRET) throw new Error('SESSION_SECRET must be set in production');
 
 const COOKIE = 'dc_s';
-const INVITE_DAYS = 21;
 const SESSION_DAYS = 90;
 
 const newToken = () => crypto.randomBytes(32).toString('base64url');
@@ -29,8 +29,8 @@ function readCookie(req, name) {
 async function issueInvite(readerId) {
   const token = newToken();
   await q('update invitation set revoked_at=now() where reader_id=$1 and used_at is null and revoked_at is null', [readerId]);
-  await q("insert into invitation(reader_id, digest, expires_at) values ($1,$2, now() + ($3 || ' days')::interval)",
-    [readerId, digest(token), String(INVITE_DAYS)]);
+  // Links don't time out: they last until the paper closes. They still work only once.
+  await q('insert into invitation(reader_id, digest, expires_at) values ($1,$2,$3)', [readerId, digest(token), T.CLOSE_AT]);
   return `${publicOrigin()}/welcome#${token}`;
 }
 
@@ -45,8 +45,8 @@ async function redeemInvite(token) {
   const active = await q('select 1 from reader where id=$1 and active', [readerId]);
   if (!active.rowCount) return null;
   const s = newToken();
-  await q("insert into session(reader_id, digest, expires_at) values ($1,$2, now() + ($3 || ' days')::interval)",
-    [readerId, digest(s), String(SESSION_DAYS)]);
+  await q("insert into session(reader_id, digest, expires_at) values ($1,$2, greatest(now() + ($3 || ' days')::interval, $4))",
+    [readerId, digest(s), String(SESSION_DAYS), T.CLOSE_AT]);
   return s;
 }
 

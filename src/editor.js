@@ -97,7 +97,7 @@ function mount(app) {
         const x = st[r.id] || {};
         if (x.joined) return '<span class="stamp cleared">Joined</span>';
         if (x.pending) return '<span class="stamp">Link sent, not used yet</span>';
-        if (x.links) return '<span class="stamp gone">Link expired or replaced</span>';
+        if (x.links) return '<span class="stamp gone">Link replaced or cancelled</span>';
         return '<span class="small">No link yet</span>';
       };
       const joined = rows.filter(r => (st[r.id] || {}).joined).length;
@@ -108,7 +108,7 @@ function mount(app) {
           <td><a class="btn small" href="/editor/readers/${r.id}/edit">Edit</a> <form method="post" action="/editor/readers/${r.id}/invite" class="inline">${hidden(req.csrf)}<button class="btn small">New link</button></form>
           <form method="post" action="/editor/readers/${r.id}/revoke" class="inline">${hidden(req.csrf)}<button class="linkish">Sign out everywhere</button></form></td></tr>`).join('')}
         </tbody></table>
-        <p class="small">“Joined” means they’ve used a link at least once. It says nothing about what or how often they read. A new link replaces any unused one and leaves existing devices signed in. “Sign out everywhere” ends all sessions and unused links.</p>
+        <p class="small">“Joined” means they’ve used a link at least once. It says nothing about what or how often they read. Links don’t expire; each works once. A new link replaces any unused one and leaves existing devices signed in. “Sign out everywhere” ends all sessions and unused links.</p>
         <h2>Add your team</h2>
         <form method="post" action="/editor/readers/import">${hidden(req.csrf)}
           <label for="csv">Paste from a spreadsheet, or type one person per line: name, email, desk</label>

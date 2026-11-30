@@ -398,6 +398,14 @@ test('readers page shows who has joined', async () => {
   assert.match((await req('/editor/readers', { who: P.ed })).text, /Not Yet[\s\S]*?Link sent, not used yet/);
 });
 
+test('invitation links last until the paper closes', async () => {
+  const r = await upsertReader(ed, { name: 'Late Joiner', email: 'late@t.test', zone: 'Australia/Sydney' });
+  const t = tokenOf(await A.issueInvite(r.id));
+  const exp = (await q('select expires_at from invitation where reader_id=$1 and used_at is null and revoked_at is null', [r.id])).rows[0].expires_at;
+  assert.ok(new Date(exp) >= new Date('2027-01-31T00:00:00Z'));
+  assert.equal((await req('/welcome', { method: 'POST', form: { token: t } })).status, 303);
+});
+
 test('personal pages are never cached', async () => {
   const r = await req('/pigeonhole', { who: P.ada });
   assert.match(r.headers.get('cache-control'), /no-store/);
