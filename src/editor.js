@@ -85,13 +85,30 @@ function mount(app) {
   app.get('/editor/readers', async (req, res, next) => {
     try {
       const rows = await readersOf(req.edition);
-      desk(res, 'Readers', `<h1>Readers &amp; invitations</h1>${req.query.imported ? `<p class="flash" role="status">Added ${Number(req.query.imported) || 0}. Nobody has been invited yet.</p>` : ''}${req.query.updated ? '<p class="flash" role="status">Saved.</p>' : ''}${req.query.removed ? '<p class="flash" role="status">Removed.</p>' : ''}
-        <table class="tbl"><thead><tr><th>Name</th><th>Email</th><th>Desk</th><th>Role</th><th>Invitation</th></tr></thead><tbody>
-        ${rows.map(r => `<tr${r.active ? '' : ' class="muted"'}><td>${esc(r.name)}</td><td>${esc(r.email)}</td><td>${esc(T.zoneLabel(r.zone))}</td><td>${esc(r.role)}</td>
+      // Invitation status only: whether someone has used a link. Nothing about reading.
+      const inv = (await q(`select r.id,
+          bool_or(i.used_at is not null) as joined,
+          bool_or(i.used_at is null and i.revoked_at is null and i.expires_at > now()) as pending,
+          count(i.id)::int as links
+        from reader r left join invitation i on i.reader_id=r.id
+        where r.edition_id=$1 group by r.id`, [req.edition.id])).rows;
+      const st = Object.fromEntries(inv.map(x => [x.id, x]));
+      const status = r => {
+        const x = st[r.id] || {};
+        if (x.joined) return '<span class="stamp cleared">Joined</span>';
+        if (x.pending) return '<span class="stamp">Link sent, not used yet</span>';
+        if (x.links) return '<span class="stamp gone">Link expired or replaced</span>';
+        return '<span class="small">No link yet</span>';
+      };
+      const joined = rows.filter(r => (st[r.id] || {}).joined).length;
+      desk(res, 'Readers', `<h1>Readers &amp; invitations</h1>
+        <p><strong>${joined} of ${rows.length}</strong> have joined.</p>${req.query.imported ? `<p class="flash" role="status">Added ${Number(req.query.imported) || 0}. Nobody has been invited yet.</p>` : ''}${req.query.updated ? '<p class="flash" role="status">Saved.</p>' : ''}${req.query.removed ? '<p class="flash" role="status">Removed.</p>' : ''}
+        <table class="tbl"><thead><tr><th>Name</th><th>Email</th><th>Desk</th><th>Role</th><th>Status</th><th>Invitation</th></tr></thead><tbody>
+        ${rows.map(r => `<tr${r.active ? '' : ' class="muted"'}><td>${esc(r.name)}</td><td>${esc(r.email)}</td><td>${esc(T.zoneLabel(r.zone))}</td><td>${esc(r.role)}</td><td>${status(r)}</td>
           <td><a class="btn small" href="/editor/readers/${r.id}/edit">Edit</a> <form method="post" action="/editor/readers/${r.id}/invite" class="inline">${hidden(req.csrf)}<button class="btn small">New link</button></form>
           <form method="post" action="/editor/readers/${r.id}/revoke" class="inline">${hidden(req.csrf)}<button class="linkish">Sign out everywhere</button></form></td></tr>`).join('')}
         </tbody></table>
-        <p class="small">A new link replaces any unused one and leaves existing devices signed in. “Sign out everywhere” ends all sessions and unused links.</p>
+        <p class="small">“Joined” means they’ve used a link at least once. It says nothing about what or how often they read. A new link replaces any unused one and leaves existing devices signed in. “Sign out everywhere” ends all sessions and unused links.</p>
         <h2>Add your team</h2>
         <form method="post" action="/editor/readers/import">${hidden(req.csrf)}
           <label for="csv">Paste from a spreadsheet, or type one person per line: name, email, desk</label>

@@ -388,6 +388,16 @@ test('editor can correct a reader’s email (letters stay) and remove a duplicat
   assert.equal((await post(P.ada, `/editor/readers/${josh.id}/edit`, { name: 'x', email: 'x@x.test', zone: 'UK' })).status, 404, 'readers cannot edit');
 });
 
+test('readers page shows who has joined', async () => {
+  const fresh = await upsertReader(ed, { name: 'Not Yet', email: 'notyet@t.test', zone: 'Europe/London' });
+  const page = (await req('/editor/readers', { who: P.ed })).text;
+  assert.match(page, /have joined/);
+  assert.match(page, /Ada \(UK\)[\s\S]*?Joined/);
+  assert.match(page, /Not Yet[\s\S]*?No link yet/);
+  await A.issueInvite(fresh.id);
+  assert.match((await req('/editor/readers', { who: P.ed })).text, /Not Yet[\s\S]*?Link sent, not used yet/);
+});
+
 test('personal pages are never cached', async () => {
   const r = await req('/pigeonhole', { who: P.ada });
   assert.match(r.headers.get('cache-control'), /no-store/);
