@@ -11,8 +11,8 @@ const EMAIL = require('./email');
 
 const RELAY_DAYS = new Set([3, 17, 21]);
 const SIGNED_OUT = `<div class="card"><h2>Can’t see your pigeonhole?</h2>
-  <p>This device or browser isn’t signed in yet. Each person’s link signs in the first place it’s opened, so if you’ve already used yours on your phone, in another browser or inside your email app, it won’t work a second time here.</p>
-  <p><strong>Ask Si for a fresh link for this device.</strong> It takes him a few seconds, and everything in your pigeonhole will be waiting.</p></div>`;
+  <p>This device or browser isn’t signed in yet. Open your invitation link here and press the button: each link works on up to three devices, so it should let you in.</p>
+  <p>If it says the link has been used up, <strong>ask Si for a fresh one</strong>. It takes him a few seconds, and everything in your pigeonhole will be waiting.</p></div>`;
 const PREVIEW_COOKIE = 'dc_preview';
 const readCookie = (req, name) => { const m = (req.headers.cookie || '').match(new RegExp('(?:^|; )' + name + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : null; };
 
@@ -96,7 +96,7 @@ function createApp() {
         <input id="token-paste" name="token_paste" autocomplete="off" spellcheck="false"></div>
         <button class="btn primary">Collect my copy</button>
       </form>
-      <p class="small">This link works once and remembers this device. Want it on your phone as well? Ask the editor for a second link.</p>
+      <p class="small">Your link works on up to three devices, so you can use the same one on your phone and laptop.</p>
     </article><script src="/static/invite.js"></script>`);
   });
 
@@ -107,7 +107,7 @@ function createApp() {
       const out = await A.redeemInvite(token);
       if (out.error) {
         const msg = {
-          used: ['This link has already been used', 'It works once, on the first device or browser it’s opened in. That might have been your phone, another browser, or the little browser inside your email app. If you’re reading there, carry on there. To read here as well, ask Si for a fresh link for this device.'],
+          used: ['This link has been used on three devices already', 'Each link signs in on up to three devices or browsers (the little browser inside an email app counts as one). If you’re already reading somewhere else, carry on there. To read here as well, ask Si for a fresh link.'],
           replaced: ['This link has been replaced', 'Si has sent you a newer link since this one. Look for the most recent email from him and use that link instead.'],
           empty: ['Your link arrived without its code', 'Some email apps trim the end off long links. Open the email again and tap the whole link, or copy all of it into your browser’s address bar. If that doesn’t work, ask Si for a fresh link.'],
           unknown: ['That link doesn’t look quite right', 'Part of it may be missing. Copy the whole link from the email into your browser’s address bar, or ask Si for a fresh one.'],

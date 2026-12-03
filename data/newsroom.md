@@ -13,7 +13,7 @@ Your personal link is below. It’s yours alone, so please keep it to yourself, 
 
 [Personal invitation link]
 
-No password and nothing to install. Open it on the device you’ll read on and press the button. A one-minute guide is waiting on the other side. If you’d like the paper on your phone as well, just ask me for a second link.
+No password and nothing to install. Open it on the device you’ll read on and press the button. A one-minute guide is waiting on the other side. The same link works on up to three devices, so you can use it on your phone and laptop.
 
 What’s inside:
 - A door a day, plus your own pigeonhole, where post occasionally turns up.

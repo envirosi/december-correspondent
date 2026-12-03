@@ -97,7 +97,7 @@ function mount(app) {
       const status = r => {
         const x = st[r.id] || {};
         const prob = r.signin_problem && (!x.joined || (x.lastUsed && new Date(r.signin_problem_at) > new Date(x.lastUsed)))
-          ? `<br><span class="small"><strong>Couldn’t sign in</strong> on ${esc(T.fmtFull(r.signin_problem_at, req.reader.zone))}: ${r.signin_problem === 'used' ? 'tried a link that was already used, probably on a second device' : 'used an old link you’d replaced'}. Send a new link.</span>` : '';
+          ? `<br><span class="small"><strong>Couldn’t sign in</strong> on ${esc(T.fmtFull(r.signin_problem_at, req.reader.zone))}: ${r.signin_problem === 'used' ? 'used up their link (it works on three devices)' : 'used an old link you’d replaced'}. Send a new link.</span>` : '';
         if (x.joined) return '<span class="stamp cleared">Joined</span>' + prob;
         if (prob) return '<span class="stamp">Needs a new link</span>' + prob;
         if (x.pending) return '<span class="stamp">Link sent, not used yet</span>';
@@ -112,7 +112,7 @@ function mount(app) {
           <td><a class="btn small" href="/editor/readers/${r.id}/edit">Edit</a> <form method="post" action="/editor/readers/${r.id}/invite" class="inline">${hidden(req.csrf)}<button class="btn small">New link</button></form>
           <form method="post" action="/editor/readers/${r.id}/revoke" class="inline">${hidden(req.csrf)}<button class="linkish">Sign out everywhere</button></form></td></tr>`).join('')}
         </tbody></table>
-        <p class="small">“Joined” means they’ve used a link at least once. It says nothing about what or how often they read. Links don’t expire; each works once. A new link replaces any unused one and leaves existing devices signed in. “Sign out everywhere” ends all sessions and unused links.</p>
+        <p class="small">“Joined” means they’ve used a link at least once. It says nothing about what or how often they read. Links don’t expire and each works on up to three devices. A new link replaces any unused one and leaves existing devices signed in. “Sign out everywhere” ends all sessions and cancels their links.</p>
         <h2>Add your team</h2>
         <form method="post" action="/editor/readers/import">${hidden(req.csrf)}
           <label for="csv">Paste from a spreadsheet, or type one person per line: name, email, desk</label>
@@ -228,7 +228,7 @@ function mount(app) {
       const r = await readerById(req, req.params.id);
       if (!r) return res.status(404).end();
       await q('update session set revoked_at=now() where reader_id=$1 and revoked_at is null', [r.id]);
-      await q('update invitation set revoked_at=now() where reader_id=$1 and used_at is null and revoked_at is null', [r.id]);
+      await q('update invitation set revoked_at=now() where reader_id=$1 and revoked_at is null', [r.id]);
       res.redirect(303, '/editor/readers');
     } catch (e) { next(e); }
   });

@@ -87,7 +87,9 @@ test('invitations: preview-safe, single use, replaceable', async () => {
   const ok = await req('/welcome', { method: 'POST', form: { token: t2 } });
   assert.equal(ok.status, 303);
   assert.equal(ok.headers.get('location'), '/how?first=1');
-  assert.equal((await req('/welcome', { method: 'POST', form: { token: t2 } })).status, 400);
+  assert.equal((await req('/welcome', { method: 'POST', form: { token: t2 } })).status, 303, 'second device');
+  assert.equal((await req('/welcome', { method: 'POST', form: { token: t2 } })).status, 303, 'third device');
+  assert.equal((await req('/welcome', { method: 'POST', form: { token: t2 } })).status, 400, 'fourth is refused');
 });
 
 test('welcome explains everything in local time', async () => {
@@ -409,16 +411,16 @@ test('invitation links last until the paper closes', async () => {
 test('sign-in problems explain themselves and show on the desk', async () => {
   const r = await upsertReader(ed, { name: 'Two Devices', email: 'two@t.test', zone: 'Asia/Manila' });
   const t = tokenOf(await A.issueInvite(r.id));
-  assert.equal((await req('/welcome', { method: 'POST', form: { token: t } })).status, 303);
+  for (let i = 0; i < 3; i++) assert.equal((await req('/welcome', { method: 'POST', form: { token: t } })).status, 303);
   const again = await req('/welcome', { method: 'POST', form: { token: t } });
   assert.equal(again.status, 400);
-  assert.match(again.text, /already been used[\s\S]*fresh link for this device/);
+  assert.match(again.text, /used on three devices already[\s\S]*ask Si for a fresh link/);
   assert.match((await req('/welcome', { method: 'POST', form: { token: '' } })).text, /arrived without its code/);
   assert.match((await req('/welcome', { method: 'POST', form: { token: 'nonsense' } })).text, /doesn’t look quite right/);
-  assert.match((await req('/editor/readers', { who: P.ed })).text, /Two Devices[\s\S]*?Couldn’t sign in[\s\S]*?already used/);
+  assert.match((await req('/editor/readers', { who: P.ed })).text, /Two Devices[\s\S]*?Couldn’t sign in[\s\S]*?used up their link/);
   const out = await req('/pigeonhole');
   assert.equal(out.status, 404);
-  assert.match(out.text, /not signed in on this device[\s\S]*Ask Si for a fresh link/);
+  assert.match(out.text, /not signed in on this device[\s\S]*works on up to three devices[\s\S]*ask Si for a fresh one/);
   assert.match((await req('/')).text, /Can’t see your pigeonhole/);
 });
 

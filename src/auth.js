@@ -8,6 +8,7 @@ if (!SECRET) throw new Error('SESSION_SECRET must be set in production');
 
 const COOKIE = 'dc_s';
 const SESSION_DAYS = 90;
+const MAX_DEVICES = 3;
 
 const newToken = () => crypto.randomBytes(32).toString('base64url');
 const digest = t => crypto.createHmac('sha256', SECRET).update(String(t)).digest('hex');
@@ -42,13 +43,13 @@ async function redeemInvite(token) {
   if (!token) return { error: 'empty' };
   if (token.length > 100) return { error: 'unknown' };
   const d = digest(token);
-  const r = await q(`update invitation set used_at=now()
-      where digest=$1 and used_at is null and revoked_at is null and expires_at > now()
-      returning reader_id`, [d]);
+  const r = await q(`update invitation set uses = uses + 1, used_at = coalesce(used_at, now())
+      where digest=$1 and uses < $2 and revoked_at is null and expires_at > now()
+      returning reader_id`, [d, MAX_DEVICES]);
   if (!r.rowCount) {
-    const known = (await q('select reader_id, used_at, revoked_at from invitation where digest=$1', [d])).rows[0];
+    const known = (await q('select reader_id, uses, revoked_at from invitation where digest=$1', [d])).rows[0];
     if (!known) return { error: 'unknown' };
-    const error = known.used_at ? 'used' : 'replaced';
+    const error = known.revoked_at ? 'replaced' : 'used';
     await q('update reader set signin_problem=$2, signin_problem_at=now() where id=$1', [known.reader_id, error]);
     return { error };
   }
@@ -101,6 +102,7 @@ function csrfOk(req) {
 }
 
 module.exports = {
+  MAX_DEVICES,
   COOKIE, newToken, digest, issueInvite, redeemInvite, setSessionCookie, loadSession,
   csrfOk, checkOrigin, publicOrigin,
 };
