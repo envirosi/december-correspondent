@@ -35,19 +35,31 @@ async function issueInvite(readerId) {
 }
 
 // Atomically consume an invite and create a session. Returns session token or null.
+// Returns { session } or { error } where error is empty | used | replaced | unknown.
+// A known link that fails is noted on the reader so the editor can see who needs a new one.
 async function redeemInvite(token) {
-  if (!token || token.length > 100) return null;
+  token = String(token || '').trim();
+  if (!token) return { error: 'empty' };
+  if (token.length > 100) return { error: 'unknown' };
+  const d = digest(token);
   const r = await q(`update invitation set used_at=now()
       where digest=$1 and used_at is null and revoked_at is null and expires_at > now()
-      returning reader_id`, [digest(token)]);
-  if (!r.rowCount) return null;
+      returning reader_id`, [d]);
+  if (!r.rowCount) {
+    const known = (await q('select reader_id, used_at, revoked_at from invitation where digest=$1', [d])).rows[0];
+    if (!known) return { error: 'unknown' };
+    const error = known.used_at ? 'used' : 'replaced';
+    await q('update reader set signin_problem=$2, signin_problem_at=now() where id=$1', [known.reader_id, error]);
+    return { error };
+  }
   const readerId = r.rows[0].reader_id;
   const active = await q('select 1 from reader where id=$1 and active', [readerId]);
-  if (!active.rowCount) return null;
+  if (!active.rowCount) return { error: 'unknown' };
+  await q('update reader set signin_problem=null, signin_problem_at=null where id=$1', [readerId]);
   const s = newToken();
   await q("insert into session(reader_id, digest, expires_at) values ($1,$2, greatest(now() + ($3 || ' days')::interval, $4))",
     [readerId, digest(s), String(SESSION_DAYS), T.CLOSE_AT]);
-  return s;
+  return { session: s };
 }
 
 function setSessionCookie(res, token) {

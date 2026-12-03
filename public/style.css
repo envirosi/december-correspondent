@@ -278,3 +278,5 @@ body { background-color: var(--ivory);
 .gloss { font-size: .85em; opacity: .85; }
 .bisaya { font-family: var(--sans); font-weight: 600; color: #8a5e0d; margin-top: .4rem; }
 .bisaya .gloss { font-weight: 400; color: var(--muted); }
+
+.private-note { border-left: 5px solid var(--brass); }

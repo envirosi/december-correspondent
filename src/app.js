@@ -10,6 +10,9 @@ const NUDGE = require('./nudges');
 const EMAIL = require('./email');
 
 const RELAY_DAYS = new Set([3, 17, 21]);
+const SIGNED_OUT = `<div class="card"><h2>Can’t see your pigeonhole?</h2>
+  <p>This device or browser isn’t signed in yet. Each person’s link signs in the first place it’s opened, so if you’ve already used yours on your phone, in another browser or inside your email app, it won’t work a second time here.</p>
+  <p><strong>Ask Si for a fresh link for this device.</strong> It takes him a few seconds, and everything in your pigeonhole will be waiting.</p></div>`;
 const PREVIEW_COOKIE = 'dc_preview';
 const readCookie = (req, name) => { const m = (req.headers.cookie || '').match(new RegExp('(?:^|; )' + name + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : null; };
 
@@ -101,12 +104,17 @@ function createApp() {
     try {
       if (!A.checkOrigin(req)) return res.status(403).page('Invitation', '<article class="story narrow"><h1>Please open your invitation link directly</h1><p>Copy the whole link from your email into the address bar and try again.</p></article>');
       const token = String(req.body.token || req.body.token_paste || '').trim().replace(/^.*#/, '');
-      const s = await A.redeemInvite(token);
-      if (!s) {
-        return res.status(400).page('Invitation', `<article class="story narrow"><h1>That invitation has already been used</h1>
-          <p>Or it has expired, or been replaced with a newer one. Ask the editor for a fresh link and it will be with you shortly.</p></article>`);
+      const out = await A.redeemInvite(token);
+      if (out.error) {
+        const msg = {
+          used: ['This link has already been used', 'It works once, on the first device or browser it’s opened in. That might have been your phone, another browser, or the little browser inside your email app. If you’re reading there, carry on there. To read here as well, ask Si for a fresh link for this device.'],
+          replaced: ['This link has been replaced', 'Si has sent you a newer link since this one. Look for the most recent email from him and use that link instead.'],
+          empty: ['Your link arrived without its code', 'Some email apps trim the end off long links. Open the email again and tap the whole link, or copy all of it into your browser’s address bar. If that doesn’t work, ask Si for a fresh link.'],
+          unknown: ['That link doesn’t look quite right', 'Part of it may be missing. Copy the whole link from the email into your browser’s address bar, or ask Si for a fresh one.'],
+        }[out.error];
+        return res.status(400).page('Invitation', `<article class="story narrow"><h1>${msg[0]}</h1><p>${msg[1]}</p></article>`);
       }
-      A.setSessionCookie(res, s);
+      A.setSessionCookie(res, out.session);
       res.redirect(303, '/how?first=1');
     } catch (e) { next(e); }
   });
@@ -126,9 +134,10 @@ function createApp() {
     if (req.reader) return next();
     if (req.path === '/') {
       return res.page(null, `<article class="story narrow"><h1>Delivered by personal invitation</h1>
-        <p>The December Correspondent is a small Christmas paper for colleagues at our UK, Cebu and Sydney desks. If you’re one of them, your invitation link will sign you in.</p></article>`);
+        <p>The December Correspondent is a small Christmas paper for colleagues at our UK, Cebu and Sydney desks.</p>
+        ${SIGNED_OUT}</article>`);
     }
-    res.status(404).page('Not found', '<article class="story narrow"><h1>Nothing here</h1><p>Perhaps it was the reindeer.</p></article>');
+    res.status(404).page('Not signed in', `<article class="story narrow"><h1>You’re not signed in on this device</h1>${SIGNED_OUT}</article>`);
   });
 
   // ---------- Reader pages ----------
@@ -229,7 +238,10 @@ function createApp() {
               <label class="choice"><input type="radio" name="byline" value="name" checked> ${esc(req.reader.name)}</label>
               <label class="choice"><input type="radio" name="byline" value="anon"> A reader</label>
             </fieldset>
-            <label class="choice"><input type="checkbox" name="consent" value="1"> The newsroom may print this${relay ? ' (relay lines go straight into the paper)' : ''}</label>
+            <fieldset><legend>Where should it go?</legend>
+              <label class="choice"><input type="radio" name="consent" value="1" required> Print it in the paper${relay ? ' (relay lines go straight in)' : ' (the editor checks first)'}</label>
+              <label class="choice"><input type="radio" name="consent" value="0" required> Just for the editor</label>
+            </fieldset>
             <button class="btn primary">Send to the desk</button>
           </form></details></aside>`;
       }

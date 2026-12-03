@@ -88,6 +88,7 @@ function mount(app) {
       // Invitation status only: whether someone has used a link. Nothing about reading.
       const inv = (await q(`select r.id,
           bool_or(i.used_at is not null) as joined,
+          max(i.used_at) as "lastUsed",
           bool_or(i.used_at is null and i.revoked_at is null and i.expires_at > now()) as pending,
           count(i.id)::int as links
         from reader r left join invitation i on i.reader_id=r.id
@@ -95,7 +96,10 @@ function mount(app) {
       const st = Object.fromEntries(inv.map(x => [x.id, x]));
       const status = r => {
         const x = st[r.id] || {};
-        if (x.joined) return '<span class="stamp cleared">Joined</span>';
+        const prob = r.signin_problem && (!x.joined || (x.lastUsed && new Date(r.signin_problem_at) > new Date(x.lastUsed)))
+          ? `<br><span class="small"><strong>Couldn’t sign in</strong> on ${esc(T.fmtFull(r.signin_problem_at, req.reader.zone))}: ${r.signin_problem === 'used' ? 'tried a link that was already used, probably on a second device' : 'used an old link you’d replaced'}. Send a new link.</span>` : '';
+        if (x.joined) return '<span class="stamp cleared">Joined</span>' + prob;
+        if (prob) return '<span class="stamp">Needs a new link</span>' + prob;
         if (x.pending) return '<span class="stamp">Link sent, not used yet</span>';
         if (x.links) return '<span class="stamp gone">Link replaced or cancelled</span>';
         return '<span class="small">No link yet</span>';
@@ -374,15 +378,16 @@ function mount(app) {
     try {
       const rows = (await q(`select c.*, r.name aname from contribution c join reader r on r.id=c.author_id where c.edition_id=$1
           order by case c.state when 'pending' then 0 when 'approved' then 1 else 2 end, c.created_at desc`, [req.edition.id])).rows;
-      const card = c => `<div class="card state-${c.state}"><p class="small">Door ${c.source_day}${c.display_day !== c.source_day ? ` → shown on ${c.display_day}` : ''} · ${esc(c.aname)} · credit “${esc(c.byline)}” · <strong>${c.state}</strong>${c.consent ? '' : ' · <em>private to the desk (no consent to print)</em>'}</p>
+      const label = c => !c.consent ? (c.state === 'pending' ? 'New · just for you' : 'Read · just for you') : ({ pending: 'New', approved: 'In the paper', declined: 'Not printed', unpublished: 'Taken down' }[c.state] || c.state);
+      const card = c => `<div class="card state-${c.state}${c.consent ? '' : ' private-note'}"><p class="small">Door ${c.source_day}${c.display_day !== c.source_day ? ` → shown on ${c.display_day}` : ''} · ${esc(c.aname)} · <strong>${label(c)}</strong>${c.consent ? ` · credit “${esc(c.byline)}”` : ' · <em>sent just to you, not for printing</em>'}</p>
         ${paras(c.body)}${mediaLink(c.media_url, c.media_desc)}
         <form method="post" action="/editor/contributions/${c.id}" class="inline">${hidden(req.csrf)}
           ${c.consent && c.state !== 'approved' ? '<button class="btn small primary" name="act" value="approve">Publish</button>' : ''}
           ${c.state === 'approved' ? '<button class="btn small" name="act" value="unpublish">Unpublish</button>' : ''}
-          ${c.state === 'pending' ? '<button class="btn small" name="act" value="decline">Decline</button>' : ''}
+          ${c.state === 'pending' ? (c.consent ? '<button class="btn small" name="act" value="decline">Don’t print</button>' : '<button class="btn small primary" name="act" value="decline">Mark as read</button>') : ''}
           ${c.consent ? `<label class="inline-label">Show on door <input name="display_day" type="number" min="1" max="24" value="${c.display_day}"></label><button class="btn small" name="act" value="move">Move</button>` : ''}
         </form></div>`;
-      desk(res, 'Contributions', `<h1>Contributions</h1><p class="small">Relay lines on doors 3, 17 and 21 publish straight away when the writer agrees. You can unpublish anything.</p>${rows.map(card).join('') || '<p>Nothing yet. A quiet day needs no editorial intervention.</p>'}`);
+      desk(res, 'Contributions', `<h1>Contributions</h1><p class="small">Anything marked “just for you” was sent to the editor only and can’t be printed; mark it as read once you’ve seen it. Relay lines on doors 3, 17 and 21 publish straight away when the writer chooses to print. You can take anything down.</p>${rows.map(card).join('') || '<p>Nothing yet. A quiet day needs no editorial intervention.</p>'}`);
     } catch (e) { next(e); }
   });
 

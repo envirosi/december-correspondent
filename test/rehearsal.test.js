@@ -406,6 +406,35 @@ test('invitation links last until the paper closes', async () => {
   assert.equal((await req('/welcome', { method: 'POST', form: { token: t } })).status, 303);
 });
 
+test('sign-in problems explain themselves and show on the desk', async () => {
+  const r = await upsertReader(ed, { name: 'Two Devices', email: 'two@t.test', zone: 'Asia/Manila' });
+  const t = tokenOf(await A.issueInvite(r.id));
+  assert.equal((await req('/welcome', { method: 'POST', form: { token: t } })).status, 303);
+  const again = await req('/welcome', { method: 'POST', form: { token: t } });
+  assert.equal(again.status, 400);
+  assert.match(again.text, /already been used[\s\S]*fresh link for this device/);
+  assert.match((await req('/welcome', { method: 'POST', form: { token: '' } })).text, /arrived without its code/);
+  assert.match((await req('/welcome', { method: 'POST', form: { token: 'nonsense' } })).text, /doesn’t look quite right/);
+  assert.match((await req('/editor/readers', { who: P.ed })).text, /Two Devices[\s\S]*?Couldn’t sign in[\s\S]*?already used/);
+  const out = await req('/pigeonhole');
+  assert.equal(out.status, 404);
+  assert.match(out.text, /not signed in on this device[\s\S]*Ask Si for a fresh link/);
+  assert.match((await req('/')).text, /Can’t see your pigeonhole/);
+});
+
+test('notes sent just to the editor can be marked as read', async () => {
+  const at = '2026-12-03T12:00:00Z';
+  assert.match((await req('/door/4', { who: P.bea, at: '2026-12-04T12:00:00Z' })).text, /Where should it go\?[\s\S]*Just for the editor/);
+  await post(P.bea, '/door/2/contribute', { body: 'Loving this, Si.', byline: 'name', consent: '0' }, at);
+  const desk = (await req('/editor/contributions', { who: P.ed, at })).text;
+  assert.match(desk, /Loving this, Si\.[\s\S]*?Mark as read/);
+  assert.match(desk, /New · just for you/);
+  const c = (await q(`select id from contribution where body='Loving this, Si.'`)).rows[0];
+  await post(P.ed, `/editor/contributions/${c.id}`, { act: 'decline' }, at);
+  assert.match((await req('/editor/contributions', { who: P.ed, at })).text, /Read · just for you/);
+  assert.doesNotMatch((await req('/door/2', { who: P.ada, at })).text, /Loving this/);
+});
+
 test('personal pages are never cached', async () => {
   const r = await req('/pigeonhole', { who: P.ada });
   assert.match(r.headers.get('cache-control'), /no-store/);
